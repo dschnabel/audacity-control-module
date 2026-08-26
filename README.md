@@ -83,7 +83,9 @@ cmake -S audacity -B build -G "Visual Studio 17 2022" -A x64 `
 cmake --build build --config Release
 ```
 
-The DLL lands in `build/bin/Release/modules/`.
+The DLL lands in `build/Release/modules/` — alongside `Release/Audacity.exe`,
+mirroring the `{app}\modules\` layout the installer produces. (No `bin/`
+component: Audacity sets `CMAKE_RUNTIME_OUTPUT_DIRECTORY` to the build root.)
 
 Two things matter for the DLL to load into a *stock* Audacity rather than only your
 own build:

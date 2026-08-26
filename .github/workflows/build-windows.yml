@@ -63,12 +63,44 @@ jobs:
       - name: Build
         uses: audacity/audacity-actions/build@v7
 
+      # audacity_module() sends the DLL to ${_DESTDIR}/${_MODDIR}, which on
+      # Windows is <build>/$(Configuration)/modules -- note there is no bin/
+      # component, CMAKE_RUNTIME_OUTPUT_DIRECTORY is CMAKE_BINARY_DIR itself.
+      # Locating it rather than hardcoding turns a wrong guess into a readable
+      # diagnostic instead of an opaque upload failure.
+      - name: Locate the built module
+        id: locate
+        shell: pwsh
+        run: |
+          $all = @(Get-ChildItem -Path . -Recurse -File -Filter mod-remote-control.dll)
+          # MSBuild may also leave a copy in the project's intermediate folder;
+          # the one that counts sits in the modules/ output directory next to
+          # Audacity.exe, which is what Audacity actually scans.
+          $dll = $all | Where-Object { $_.Directory.Name -eq 'modules' } | Select-Object -First 1
+          if (-not $dll -and $all.Count -gt 0) {
+              Write-Host "::warning::No copy under a modules/ directory; falling back."
+              $all | ForEach-Object { Write-Host "  candidate: $($_.FullName)" }
+              $dll = $all[0]
+          }
+          if (-not $dll) {
+              Write-Host "mod-remote-control.dll not found. Build tree:"
+              Get-ChildItem -Path .build.x64 -Recurse -Directory -ErrorAction SilentlyContinue |
+                  Select-Object -ExpandProperty FullName
+              throw "Module DLL was not produced."
+          }
+          # The runnable Audacity tree is the modules/ folder's parent.
+          $appDir = $dll.Directory.Parent.FullName
+          Write-Host "module: $($dll.FullName)"
+          Write-Host "app:    $appDir"
+          "dll=$($dll.FullName)"  >> $env:GITHUB_OUTPUT
+          "app=$appDir"           >> $env:GITHUB_OUTPUT
+
       # The deliverable.
       - name: Upload module
         uses: actions/upload-artifact@v4
         with:
           name: mod-remote-control
-          path: .build.x64/bin/Release/modules/mod-remote-control.dll
+          path: ${{ steps.locate.outputs.dll }}
           if-no-files-found: error
 
       # Insurance only: if the DLL turns out not to load into a stock install,
@@ -77,5 +109,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: audacity-3.7.8-matching-build
-          path: .build.x64/bin/Release/
+          path: ${{ steps.locate.outputs.app }}
           if-no-files-found: error
