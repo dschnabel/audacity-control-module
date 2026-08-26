@@ -46,20 +46,26 @@ and minor version.
 
 ## Trying it out
 
+The build artifact ships with [`tools/`](tools/), so the zip is self-contained:
+
+| | |
+|---|---|
+| `audacity-remote.bat` | Interactive. `R` record, `S` stop, `Space` toggle, `G` status, `Q` quit |
+| `audacity-remote-selftest.bat` | Scripted check — records briefly, polls status throughout, verifies the recording survives it |
+
+While the interactive tool is connected, click Record in **Audacity's own
+toolbar**. The event still shows up, because the module reports what Audacity is
+actually doing rather than echoing back what it was told to do. That is the
+behaviour the whole module exists for.
+
+Or by hand, if you prefer:
+
 ```
 ncat 127.0.0.1 51000
-```
-
-You should immediately see the greeting. Then type:
-
-```
 {"id":1,"cmd":"get_status"}
 {"id":2,"cmd":"start_recording"}
 {"id":3,"cmd":"stop"}
 ```
-
-Click Record in Audacity's toolbar while connected and watch an unsolicited
-`transport` event arrive — that is the behaviour the whole module exists for.
 
 ## Building
 

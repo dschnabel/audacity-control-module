@@ -146,9 +146,17 @@ jobs:
           Write-Host "module: $($dll.FullName)  ($([math]::Round($dll.Length/1KB)) KB)"
           "dll=$($dll.FullName)" >> $env:GITHUB_OUTPUT
 
+      - name: Stage the artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path _dist | Out-Null
+          Copy-Item '${{ steps.locate.outputs.dll }}' _dist/
+          Copy-Item _module/tools/* _dist/
+          Get-ChildItem _dist | Format-Table Name, Length
+
       - name: Upload module
         uses: actions/upload-artifact@v4
         with:
           name: mod-remote-control
-          path: ${{ steps.locate.outputs.dll }}
+          path: _dist/
           if-no-files-found: error

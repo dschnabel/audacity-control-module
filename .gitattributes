@@ -1,0 +1,7 @@
+* text=auto
+
+# Windows-side tooling: batch files require CRLF, and README.txt is opened in
+# Notepad often enough to be worth normalising too.
+*.bat        text eol=crlf
+*.ps1        text eol=crlf
+tools/*.txt  text eol=crlf
