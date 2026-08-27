@@ -31,18 +31,24 @@ polling, no desync.
 
 ## Installing
 
-1. Grab `mod-remote-control.dll` from the latest [CI run](../../actions).
-2. Drop it into `C:\Program Files\Audacity\modules\` (the folder already exists — it
-   is where Audacity's own `mod-script-pipe.dll` lives).
-3. Start Audacity, open **Edit → Preferences → Modules**, set `mod-remote-control`
-   from *New* to *Enabled*, and restart.
+1. Grab the `mod-remote-control-3.7.x` artifact from the latest [CI run](../../actions).
+2. Drop `mod-remote-control-3.7.x.dll` into `C:\Program Files\Audacity\modules\`
+   (the folder already exists — it is where Audacity's own `mod-script-pipe.dll` lives).
+3. Start Audacity, open **Edit → Preferences → Modules**, set
+   `mod-remote-control-3.7.x` from *New* to *Enabled*, and restart.
 
 Audacity requires that explicit opt-in for every module; nothing loads until you flip
-it. If writing to `Program Files` is awkward, point the
-`AUDACITY_MODULES_PATH` environment variable somewhere else instead.
+it. A module still listed as *New* has been discovered but never loaded — the version
+check and symbol resolution only happen once you enable it and restart. After that
+restart the entry should read *Enabled*; *Failed* means it did not load.
 
-One DLL covers the whole 3.7.x line: Audacity's module loader compares only the major
-and minor version.
+If writing to `Program Files` is awkward, point the `AUDACITY_MODULES_PATH`
+environment variable somewhere else instead.
+
+The `3.7.x` in the name is the compatibility range, not a build number: one DLL covers
+the whole 3.7 line, because Audacity's module loader compares only major and minor.
+The name is derived from the Audacity tree it was built against rather than hardcoded,
+so building against a different line renames it automatically.
 
 ## Trying it out
 
@@ -73,31 +79,11 @@ A module links against symbols exported by `Audacity.exe` (`ProjectAudioManager`
 lives in `src/`, not in any shared library), and the installer ships no import
 library. So it must be built inside a checkout of the matching Audacity source.
 
-CI does this on a `windows-2022` runner, split across two workflows so ordinary
-pushes don't pay for a full Audacity rebuild:
-
-| Workflow | When | Does |
-|---|---|---|
-| [`build-sdk.yml`](.github/workflows/build-sdk.yml) | manual, or when the pinned tag changes | Builds Audacity in-tree, strips object files, publishes the build tree as a release asset `sdk-Audacity-3.7.8` |
-| [`build-module.yml`](.github/workflows/build-module.yml) | every push | Restores that tree and builds only the DLL |
-
-The SDK bundle is the *real* CMake build tree, not a reconstruction — the module
-job drives the same generated project files with
-`/p:BuildProjectReferences=false`, so no compile flags are re-derived or
-hand-maintained anywhere, and the two builds cannot drift.
-
-Two things make that work. Absolute paths are baked into `CMakeCache.txt` and
-every `.vcxproj`, so both jobs use an identical workspace layout — the manifest
-records the path and the module job refuses to build if it differs. And a fresh
-checkout stamps every Audacity source with today's date, which would make MSBuild
-consider the whole tree out of date, so sources are backdated below the SDK's
-generated files.
-
-**Adding or removing a module source file requires re-running `build-sdk`**, since
-the SDK's project files list them. The module job hashes
-`mod-remote-control/CMakeLists.txt` against the manifest and fails with that
-instruction rather than silently producing a DLL missing your new file. Editing
-existing files needs nothing.
+CI does this on a `windows-2022` runner — see
+[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml). It
+rebuilds Audacity on every run and takes the better part of an hour; only
+`$CONAN_HOME` is cached, so third-party dependencies are reused but Audacity's own
+sources are not. That is a deliberate trade for keeping one simple workflow.
 
 To reproduce locally on Windows with Visual Studio 2022:
 
@@ -113,7 +99,7 @@ cmake -S audacity -B build -G "Visual Studio 17 2022" -A x64 `
 cmake --build build --config Release
 ```
 
-The DLL lands in `build/Release/modules/` — alongside `Release/Audacity.exe`,
+The DLL lands in `build/Release/modules/mod-remote-control-3.7.x.dll` — alongside `Release/Audacity.exe`,
 mirroring the `{app}\modules\` layout the installer produces. (No `bin/`
 component: Audacity sets `CMAKE_RUNTIME_OUTPUT_DIRECTORY` to the build root.)
 

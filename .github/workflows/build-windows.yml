@@ -1,0 +1,117 @@
+# Builds mod-remote-control against Audacity 3.7.8.
+#
+# A module has to link against the Audacity executable -- ProjectAudioManager
+# lives in src/, and the shipped installer carries no import library -- so
+# Audacity is built from source here. That build is scaffolding, not a
+# deliverable: the artifact is the DLL alone, which goes into a stock install.
+#
+# This rebuilds Audacity every run and takes the better part of an hour. Only
+# $CONAN_HOME is cached (by audacity-actions), so third-party dependencies are
+# reused but Audacity's own sources are not. That is a deliberate trade for
+# having one simple workflow.
+#
+# Mirrors how Audacity builds itself (.github/workflows/build.yml in
+# audacity/audacity), reusing its published composite actions.
+
+name: build-windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  AUDACITY_TAG: Audacity-3.7.8
+
+jobs:
+  windows:
+    name: Windows MSVC 2022 (x86_64)
+    runs-on: windows-2022
+
+    steps:
+      # Audacity goes at the workspace root: the audacity-actions assume the
+      # source is there and build into ./.build.x64.
+      - name: Checkout Audacity
+        uses: actions/checkout@v4
+        with:
+          repository: audacity/audacity
+          ref: ${{ env.AUDACITY_TAG }}
+
+      - name: Checkout this module
+        uses: actions/checkout@v4
+        with:
+          path: _module
+
+      - name: Graft the module into the Audacity tree
+        shell: pwsh
+        run: >
+          ./_module/scripts/link-into-audacity.ps1
+          -AudacitySource .
+          -ModuleSource ./_module/mod-remote-control
+
+      - name: Setup dependencies
+        uses: audacity/audacity-actions/dependencies@v7
+
+      - name: Configure
+        uses: audacity/audacity-actions/configure@v7
+        with:
+          generator: Visual Studio 17 2022
+          arch: x64
+          build_type: Release
+          configuration_types: Release
+          # build_level 'release' rather than the default 'alpha': alpha appends
+          # -alpha-<date> to the version string and shows a startup warning.
+          build_level: release
+          # Match upstream CI so no #ifdef-conditional class members diverge
+          # from the official build we intend to load into.
+          cmake_options: |
+            -Daudacity_has_url_schemes_support=On
+            -Daudacity_has_audiocom_upload=On
+
+      - name: Build
+        uses: audacity/audacity-actions/build@v7
+
+      # audacity_module() sends the DLL to ${_DESTDIR}/${_MODDIR}, which on
+      # Windows is <build>/$(Configuration)/modules -- note there is no bin/
+      # component, CMAKE_RUNTIME_OUTPUT_DIRECTORY is CMAKE_BINARY_DIR itself.
+      # Locating it rather than hardcoding turns a wrong guess into a readable
+      # diagnostic instead of an opaque upload failure. The filename carries
+      # the Audacity major.minor it targets, so it is matched by glob.
+      - name: Locate the built module
+        id: locate
+        shell: pwsh
+        run: |
+          $all = @(Get-ChildItem -Path . -Recurse -File -Filter 'mod-remote-control*.dll')
+          $dll = $all | Where-Object { $_.Directory.Name -eq 'modules' } | Select-Object -First 1
+          if (-not $dll -and $all.Count -gt 0) {
+              Write-Host "::warning::No copy under a modules/ directory; falling back."
+              $all | ForEach-Object { Write-Host "  candidate: $($_.FullName)" }
+              $dll = $all[0]
+          }
+          if (-not $dll) {
+              Write-Host "No mod-remote-control*.dll found. Build tree:"
+              Get-ChildItem -Path .build.x64 -Recurse -Directory -ErrorAction SilentlyContinue |
+                  Select-Object -ExpandProperty FullName
+              throw "Module DLL was not produced."
+          }
+          $base = [IO.Path]::GetFileNameWithoutExtension($dll.Name)
+          Write-Host "module: $($dll.FullName)  ($([math]::Round($dll.Length/1KB)) KB)"
+          "dll=$($dll.FullName)" >> $env:GITHUB_OUTPUT
+          "name=$base"           >> $env:GITHUB_OUTPUT
+
+      # Ship the Windows test tools alongside the DLL so the zip is
+      # self-contained: unpack, read README.txt, double-click a .bat.
+      - name: Stage the artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path _dist | Out-Null
+          Copy-Item '${{ steps.locate.outputs.dll }}' _dist/
+          Copy-Item _module/tools/* _dist/
+          Get-ChildItem _dist | Format-Table Name, Length
+
+      - name: Upload module
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.locate.outputs.name }}
+          path: _dist/
+          if-no-files-found: error

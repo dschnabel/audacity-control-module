@@ -3,9 +3,9 @@ mod-remote-control test tools
 
 Before either script will connect:
 
-  1. Copy mod-remote-control.dll into  C:\Program Files\Audacity\modules\
+  1. Copy mod-remote-control-3.7.x.dll into  C:\Program Files\Audacity\modules\
   2. Start Audacity, open  Edit > Preferences > Modules
-  3. Set mod-remote-control from "New" to "Enabled"
+  3. Set mod-remote-control-3.7.x from "New" to "Enabled"
   4. Restart Audacity
 
 Step 3 matters. A module listed as "New" is discovered but never loaded --

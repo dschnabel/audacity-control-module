@@ -56,7 +56,7 @@ function Connect-Module {
         Write-Host ''
         Write-Host 'Check that:' -ForegroundColor Yellow
         Write-Host '  - Audacity is running'
-        Write-Host '  - mod-remote-control is Enabled in Edit > Preferences > Modules'
+        Write-Host '  - mod-remote-control-3.7.x is Enabled in Edit > Preferences > Modules'
         Write-Host '    (a module set to "New" is listed but never loaded)'
         Write-Host '  - Audacity was restarted after enabling it'
         Write-Host ''
