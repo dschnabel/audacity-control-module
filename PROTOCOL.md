@@ -74,12 +74,29 @@ snapshots are suppressed.
 → {"id":1,"cmd":"get_status"}
 ← {"id":1,"ok":true,"recording":false,"playing":false,"paused":false}
 → {"id":2,"cmd":"start_recording"}
-← {"id":2,"ok":true}
 ← {"event":"transport","recording":true,"playing":false,"paused":false}
+← {"id":2,"ok":true}
 → {"id":3,"cmd":"stop"}
-← {"id":3,"ok":true}
 ← {"event":"transport","recording":false,"playing":false,"paused":false}
+← {"id":3,"ok":true}
 ```
+
+### Events can arrive before the reply that caused them
+
+Note the order above: the `transport` event precedes the `ok`. That is what
+actually happens, on every transport command, and it is structural rather than a
+race. The module runs the action synchronously on Audacity's GUI thread;
+`AudioIO` publishes the transport change from inside `StartStream`/`StopStream`,
+before those return, so the event is broadcast while the command is still
+executing. The reply is written afterwards.
+
+**Do not wait for a reply before subscribing to events**, and do not treat the
+reply as the moment the state changed. A client that sends `start_recording`,
+blocks until `ok`, and only then begins reading will miss the event every time.
+
+Treat the two as independent streams: replies tell you a command was accepted,
+events tell you what the transport is doing. Correlate replies by `id`, and let
+events drive your state.
 
 ## Behaviours worth knowing
 
